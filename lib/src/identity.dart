@@ -20,6 +20,9 @@ class Identity {
   /// Registers this phone and answers with its id. Set by the API client.
   late Future<String> Function() register;
 
+  /// Called when the server gave this phone a new record, which knows nothing about it yet.
+  void Function()? onRegistered;
+
   String? _id;
   Future<String>? _finding;
   ({Uint8List x, Uint8List y, bool hardware})? _key;
@@ -46,7 +49,9 @@ class Identity {
     await native.write(_file, jsonEncode({'x': base64Url.encode(key.x)}));
     final id = await register();
     await native.write(_file, jsonEncode({'x': base64Url.encode(_key!.x), 'app': maker.kid, 'id': id}));
-    return _id = id;
+    _id = id;
+    onRegistered?.call();
+    return id;
   }
 
   /// The server doesn't know this phone any more, so it registers again with the same key.

@@ -26,7 +26,7 @@ dependencies:
   appdeck_sdk:
     git:
       url: https://github.com/fahadshabeer/appdeck_sdk.git
-      ref: v1.1.0
+      ref: v1.1.1
 ```
 
 `ref` keeps every build on the same version. To update, change it to a newer tag and run `flutter pub get`.

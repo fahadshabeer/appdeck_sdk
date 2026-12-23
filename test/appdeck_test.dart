@@ -275,6 +275,19 @@ void main() {
       expect(AppDeck.analytics.waiting, 0);
     });
 
+    test('a phone that registers again sends its user properties again', () async {
+      await start();
+      AppDeck.analytics.setUserProperty('plan', 'premium');
+      await AppDeck.analytics.send();
+      AppDeck.analytics.log('one');
+      await AppDeck.analytics.send();
+      expect(server.at('/v1/events').last.body!['props'], isEmpty);
+      server.phones.clear();
+      AppDeck.analytics.log('two');
+      await AppDeck.analytics.send();
+      expect(server.at('/v1/events').last.body!['props'], {'plan': 'premium'});
+    });
+
     test('time in the app is counted, and a short break is the same session', () async {
       var time = DateTime.now();
       server.now = () => time;

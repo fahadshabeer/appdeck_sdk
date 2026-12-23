@@ -1,3 +1,7 @@
+## 1.1.1
+
+- A phone that has to register again sends its user properties again.
+
 ## 1.1.0
 
 - Maintenance mode has its own ready screen, `AppDeckMaintenanceScreen`, and `AppDeckGate` shows it without any setup.

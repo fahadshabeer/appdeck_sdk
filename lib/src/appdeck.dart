@@ -85,7 +85,7 @@ abstract final class AppDeck {
       return;
     }
     final clock = ServerClock(device: now);
-    final identity = Identity(native: native, maker: maker, clock: clock);
+    final identity = Identity(native: native, maker: maker, clock: clock)..onRegistered = analytics.registered;
     final dio = Dio(
       BaseOptions(
         baseUrl: server,

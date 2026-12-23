@@ -28,6 +28,7 @@ class AppDeckAnalytics {
   Timer? _timer;
   Future<void>? _busy;
   var _fails = 0;
+  var _tellAll = false;
   String? _screen;
   DateTime? _openedAt;
   DateTime? _leftAt;
@@ -84,7 +85,7 @@ class AppDeckAnalytics {
   Future<void> _sendAll() async {
     final send = _send;
     if (send == null) return;
-    while (_on && _send == send && (_leaving != null || _waiting.isNotEmpty || _newProps.isNotEmpty)) {
+    while (_on && _send == send && _hasNews) {
       var package = _leaving;
       if (package == null) {
         final events = _waiting.take(_package).toList();
@@ -110,6 +111,14 @@ class AppDeckAnalytics {
       _props = {..._props, ...(package['props']! as Map).cast<String, String>()};
       await _save();
     }
+  }
+
+  bool get _hasNews => _leaving != null || _waiting.isNotEmpty || _newProps.isNotEmpty;
+
+  /// What was sent before goes out again. A package on its way arrives after the registration, so it isn't repeated.
+  void _forgetSent() {
+    _newProps = {..._props, ..._newProps};
+    _props = {};
   }
 
   void _wake() {
@@ -193,12 +202,25 @@ extension AnalyticsInternals on AppDeckAnalytics {
     _clock = clock;
     if (_on) {
       await _load();
+      if (_tellAll) _forgetSent();
+      _tellAll = false;
     } else {
       await _save();
     }
     _send = send;
     opened();
     _wake();
+  }
+
+  /// A new record on the server gets all user properties again.
+  void registered() {
+    // Before the saved state is read there is nothing to repeat yet.
+    if (_send == null) {
+      _tellAll = true;
+      return;
+    }
+    _forgetSent();
+    if (_newProps.isNotEmpty) _wake();
   }
 
   void opened() => _start();
@@ -216,6 +238,7 @@ extension AnalyticsInternals on AppDeckAnalytics {
     _props = {};
     _newProps = {};
     _fails = 0;
+    _tellAll = false;
     _screen = null;
     _openedAt = null;
     _leftAt = null;
