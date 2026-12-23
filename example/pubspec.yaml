@@ -1,0 +1,24 @@
+name: appdeck_sdk_example
+description: "Shows every part of appdeck_sdk on one screen."
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  appdeck_sdk:
+    path: ../
+  dio: ^5.8.0
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

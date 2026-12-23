@@ -1,0 +1,29 @@
+name: appdeck_sdk
+description: "AppDeck for Flutter: safe request tokens, remote config, analytics and feedback."
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+  flutter: ">=3.32.0"
+
+dependencies:
+  cryptography: ^2.9.0
+  dio: ^5.8.0
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  pointycastle: ^4.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.invosplit.appdeck_sdk
+        pluginClass: AppdeckSdkPlugin
+      ios:
+        pluginClass: AppdeckSdkPlugin
