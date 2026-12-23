@@ -4,7 +4,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'appdeck_sdk'
-  s.version          = '1.0.0'
+  s.version          = '1.1.0'
   s.summary          = 'AppDeck for Flutter: safe request tokens, remote config, analytics and feedback.'
   s.description      = <<-DESC
 AppDeck for Flutter: safe request tokens, remote config, analytics and feedback.

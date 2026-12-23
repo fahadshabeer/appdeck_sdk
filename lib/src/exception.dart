@@ -18,6 +18,9 @@ class AppDeckException implements Exception {
   /// Trying again by itself won't help: the app, its key or this phone was switched off in the panel.
   bool get isRefusal => const {'key_revoked', 'app_paused', 'phone_blocked'}.contains(key);
 
+  /// The keys that mean the app's status changed, so it is worth asking for it again.
+  static const statusKeys = {'maintenance', 'key_revoked', 'app_paused', 'phone_blocked'};
+
   @override
   String toString() => 'AppDeckException($key): $message';
 }

@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:appdeck_sdk/appdeck_sdk.dart';
 import 'package:appdeck_sdk/src/analytics.dart' show AnalyticsInternals;
 import 'package:dio/dio.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fakes.dart';
@@ -358,6 +358,34 @@ void main() {
     await tester.runAsync(AppDeck.refresh);
     await tester.pump();
     expect(find.text('Back soon'), findsNothing);
+    AppDeck.reset();
+  });
+
+  testWidgets('maintenance has its own screen, starts with a refused request and ends with Try again', (tester) async {
+    final dio = Dio(BaseOptions(baseUrl: AppDeck.defaultServer, validateStatus: (_) => true))
+      ..httpClientAdapter = server;
+    await tester.pumpWidget(const MaterialApp(home: AppDeckGate(child: Text('app'))));
+    await tester.runAsync(() async {
+      await start();
+      await AppDeck.config.ready();
+      AppDeck.protect(dio);
+      server.config = {...server.config, 'maintenance': ''};
+      server.answers['/v1/extract'] = (_) => (503, {'key': 'maintenance', 'message': 'Soon'});
+      expect((await dio.post<Object?>('/v1/extract', data: {'url': 'x'})).statusCode, 503);
+      await AppDeck.refresh();
+    });
+    await tester.pump();
+    expect(AppDeck.status.value.inMaintenance, isTrue);
+    expect(find.textContaining('making some improvements'), findsOneWidget);
+
+    server.config = {...server.config, 'maintenance': null};
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Try again'));
+      await AppDeck.refresh();
+    });
+    await tester.pump();
+    expect(find.text('Try again'), findsNothing);
+    expect(find.text('app'), findsOneWidget);
     AppDeck.reset();
   });
 }

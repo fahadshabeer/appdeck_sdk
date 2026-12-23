@@ -104,7 +104,7 @@ abstract final class AppDeck {
     running.watch(
       onOpen: () {
         analytics.opened();
-        if (running.isDue) unawaited(refresh());
+        running.isDue ? unawaited(refresh()) : running.plan(refresh);
       },
       onLeave: analytics.left,
     );
@@ -124,12 +124,12 @@ abstract final class AppDeck {
       if (_running != running) return false;
       final at = running.api.identity.clock.now;
       final values = (answer['values'] as Map? ?? const {}).cast<String, Object?>();
-      running.done();
       _status.value = AppDeckStatus(
         updateRequired: answer['update_required'] == true,
         minVersion: answer['min_version'] as String?,
         maintenance: answer['maintenance'] as String?,
       );
+      running.done(refresh, maintenance: _status.value.inMaintenance);
       config.take(values, at: at, fresh: true);
       config.settle();
       unawaited(
@@ -177,7 +177,14 @@ abstract final class AppDeck {
   /// Adds a fresh token to every request [dio] sends to [hosts], and to no other address.
   /// Without [hosts] that is AppDeck's own server. Call it after adding your other interceptors.
   static void protect(Dio dio, {Set<String>? hosts}) {
-    dio.interceptors.add(TokenInterceptor(dio: dio, hosts: () => hosts ?? {_host}, identity: () => _identity.future));
+    dio.interceptors.add(
+      TokenInterceptor(
+        dio: dio,
+        hosts: () => hosts ?? {_host},
+        identity: () => _identity.future,
+        onStatus: () => unawaited(refresh()),
+      ),
+    );
   }
 
   /// The header for one request sent without Dio. Make it right before sending: it works once, for two minutes,
@@ -220,12 +227,23 @@ class _Running {
 
   Identity get identity => api.identity;
 
-  bool get isDue => _answered == null || DateTime.now().difference(_answered!).abs() >= refreshEvery;
+  /// During maintenance the app asks every minute, so it opens again soon after the panel ends it.
+  static const _maintenance = Duration(minutes: 1);
+  var _inMaintenance = false;
 
-  void done() {
+  bool get isDue => _answered == null || _inMaintenance || DateTime.now().difference(_answered!).abs() >= refreshEvery;
+
+  void done(Future<bool> Function() again, {required bool maintenance}) {
     _answered = DateTime.now();
+    _inMaintenance = maintenance;
     _tries = 0;
+    plan(again);
+  }
+
+  /// The next question while the app stays open.
+  void plan(Future<bool> Function() again) {
     _later?.cancel();
+    if (_visible) _later = Timer(_inMaintenance ? _maintenance : refreshEvery, again);
   }
 
   void tryLater(Future<bool> Function() again) {

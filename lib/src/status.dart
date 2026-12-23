@@ -11,8 +11,11 @@ class AppDeckStatus {
   final bool updateRequired;
   final String? minVersion;
 
-  /// The message to show while maintenance is on, else null.
+  /// The message to show while maintenance is on, else null. Empty when the panel has no message:
+  /// then the app shows its own text.
   final String? maintenance;
+
+  bool get inMaintenance => maintenance != null;
 
   /// The app, its key or this phone was switched off in the panel, else null.
   final AppDeckException? refusal;

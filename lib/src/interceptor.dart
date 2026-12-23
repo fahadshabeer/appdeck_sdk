@@ -9,7 +9,7 @@ import 'identity.dart';
 
 /// Adds a token to requests for the app's own servers, and only to those.
 class TokenInterceptor extends Interceptor {
-  TokenInterceptor({required this.dio, required this.hosts, required this.identity});
+  TokenInterceptor({required this.dio, required this.hosts, required this.identity, required this.onStatus});
 
   static const header = 'X-App-Token';
   static const _again = 'appdeck_again';
@@ -17,6 +17,9 @@ class TokenInterceptor extends Interceptor {
   final Dio dio;
   final Set<String> Function() hosts;
   final Future<Identity> Function() identity;
+
+  /// Called when an answer says that maintenance began or the app was switched off.
+  final void Function() onStatus;
 
   bool _ours(RequestOptions o) => hosts().contains(o.uri.host);
 
@@ -83,6 +86,10 @@ class TokenInterceptor extends Interceptor {
   /// Sends once more after fixing the clock or registering again.
   Future<Response<Object?>?> _repaired(Response<Object?>? r) async {
     final o = r?.requestOptions;
+    final said = r?.data;
+    if (o != null && _ours(o) && (r!.statusCode ?? 0) >= 400 && said is Map) {
+      if (AppDeckException.statusKeys.contains(said['key'])) onStatus();
+    }
     if (r == null || o == null || !_ours(o) || o.extra[_again] == true || !const {401, 403}.contains(r.statusCode)) {
       return null;
     }

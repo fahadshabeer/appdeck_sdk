@@ -26,7 +26,7 @@ dependencies:
   appdeck_sdk:
     git:
       url: https://github.com/fahadshabeer/appdeck_sdk.git
-      ref: v1.0.0
+      ref: v1.1.0
 ```
 
 `ref` keeps every build on the same version. To update, change it to a newer tag and run `flutter pub get`.
@@ -82,6 +82,7 @@ One header works once, for two minutes, and only for that exact method, address 
 
 | `key` | Meaning |
 |---|---|
+| `maintenance` | Maintenance mode is on. The gate shows it by itself |
 | `app_paused` | The app or its project is paused in the panel |
 | `key_revoked` | This version's public key was revoked, so the user must update |
 | `phone_blocked` | This phone was blocked |
@@ -93,7 +94,7 @@ A project with its own server checks the token like this:
 
 1. Create a **backend key** in the panel under **Projects and keys**. Keep it on the server only.
 2. Pass each request's token to `POST https://kwaisaverapi.invosplit.com/v1/verify`. "How to connect" on the project page has the code.
-3. When refusing, answer with status 401 or 403 and pass on `key` and `server_time` from AppDeck's answer. The SDK needs them to repair a wrong clock.
+3. When refusing, answer with the `status` from AppDeck's answer and pass on `key`, `message` and `server_time`. The SDK needs them to repair a wrong clock and to notice maintenance.
 
 Check the path exactly as the phone sent it. If a proxy removes a part such as `/api`, add it back before asking.
 
@@ -126,7 +127,7 @@ ListenableBuilder(
 );
 ```
 
-New values are fetched at every start, and when the user returns after 15 minutes (`refreshEvery` in `init`). `AppDeck.refresh()` asks at once. In the panel, nothing reaches phones until you press **Publish**.
+New values are fetched at every start, and every 15 minutes while the app is used (`refreshEvery` in `init`). `AppDeck.refresh()` asks at once. In the panel, nothing reaches phones until you press **Publish**.
 
 ## Analytics
 
@@ -156,19 +157,43 @@ If a user says no to statistics: `AppDeck.init(..., analyticsEnabled: false)`, o
 
 ## Update and maintenance
 
-Put the gate in `MaterialApp.builder` and give it your own screens:
+Put the gate in `MaterialApp.builder`:
 
 ```dart
 MaterialApp(
   builder: (context, child) => AppDeckGate(
     update: (context, status) => UpdateScreen(minVersion: status.minVersion),
-    maintenance: (context, status) => MaintenanceScreen(message: status.maintenance!),
     child: child!,
   ),
 );
 ```
 
-It appears as soon as the panel says so and goes away by itself. What the user was doing stays alive underneath. A "Try again" button calls `AppDeck.refresh()`. Without the gate, listen to `AppDeck.status`.
+It covers the app as soon as the panel says so and goes away by itself. What the user was doing stays alive underneath.
+
+**Maintenance** has a ready screen in your app's colors. In the panel open **Remote config**, switch on **Maintenance mode**, save and **publish**. Then:
+
+- The server refuses the app's token requests with status 503 and the key `maintenance`. `/v1/verify` tells your own server the same.
+- An open app notices at its next request, on returning to it, or at the next config check. A newly started app notices within seconds.
+- While the screen is shown the app asks every minute, so it opens again soon after you switch maintenance off. "Try again" asks at once.
+- Config, analytics and feedback keep working. Older app versions that still use the old API key are not affected.
+
+Use your own texts or your own screen:
+
+```dart
+AppDeckGate(
+  maintenance: (context, status) => AppDeckMaintenanceScreen(
+    message: status.maintenance!, // empty when the panel has no message
+    title: l10n.maintenanceTitle,
+    fallback: l10n.maintenanceBody,
+    button: l10n.retry,
+  ),
+  child: child!,
+);
+```
+
+Leave the panel's message empty to show `fallback`, for example in the user's language. Skip full-screen ads while `AppDeck.status.value.inMaintenance` is true.
+
+**Update:** without `update` the app goes on, and you handle `AppDeck.status` yourself. `refused` is shown when the app is paused, its key is revoked or the phone is blocked.
 
 ## Feedback
 
