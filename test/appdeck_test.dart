@@ -305,6 +305,71 @@ void main() {
       expect(events().map((e) => e['name']), ['session_start', 'app_use', 'app_use', 'session_start']);
       expect(events().where((e) => e['name'] == 'app_use').map((e) => (e['params'] as Map)['seconds']), [90, 10]);
     });
+
+    group('the "still here" signal', () {
+      late DateTime time;
+      Iterable<Map<String, dynamic>> signals() =>
+          server.at('/v1/events').map((r) => r.body!).where((b) => (b['events'] as List).isEmpty);
+      Future<void> open() async {
+        time = DateTime.now();
+        server.now = () => time;
+        await start(now: () => time);
+        await AppDeck.analytics.send();
+      }
+
+      test('is sent while the app is open and quiet, not right after other news', () async {
+        await open();
+        AppDeck.analytics.beat();
+        await AppDeck.analytics.send();
+        expect(signals(), isEmpty);
+        time = time.add(const Duration(minutes: 2));
+        AppDeck.analytics.beat();
+        await AppDeck.analytics.send();
+        expect(signals().length, 1);
+        expect(signals().single['props'], isEmpty);
+      });
+
+      test('comes at once on a return, after the news that the app was left', () async {
+        await open();
+        server.offline = true;
+        time = time.add(const Duration(minutes: 1));
+        AppDeck.analytics.left();
+        await AppDeck.analytics.send();
+        server.offline = false;
+        time = time.add(const Duration(seconds: 20));
+        AppDeck.analytics.opened();
+        await Future<void>.delayed(Duration.zero);
+        await AppDeck.analytics.send();
+        final last = server.at('/v1/events').map((r) => (r.body!['events'] as List).map((e) => (e as Map)['name']));
+        expect(last.toList().sublist(last.length - 2), [
+          ['app_use'],
+          isEmpty,
+        ]);
+      });
+
+      test('never leaves later, after leaving, or without consent', () async {
+        await open();
+        time = time.add(const Duration(minutes: 2));
+        server.offline = true;
+        AppDeck.analytics.beat();
+        await AppDeck.analytics.send();
+        server.offline = false;
+        await AppDeck.analytics.send();
+        expect(signals(), isEmpty, reason: 'it was only true at that moment');
+        AppDeck.analytics.left();
+        await AppDeck.analytics.send();
+        time = time.add(const Duration(minutes: 2));
+        AppDeck.analytics.beat();
+        await AppDeck.analytics.send();
+        expect(signals(), isEmpty);
+        AppDeck.analytics.setEnabled(false);
+        AppDeck.analytics.opened();
+        await Future<void>.delayed(Duration.zero);
+        AppDeck.analytics.beat();
+        await AppDeck.analytics.send();
+        expect(signals(), isEmpty);
+      });
+    });
   });
 
   test('feedback is sent, listed and refused with a message to show', () async {

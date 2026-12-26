@@ -16,6 +16,9 @@ class AppDeckAnalytics {
   static const _every = Duration(seconds: 30);
   static const _newSession = Duration(minutes: 30);
 
+  /// The panel takes someone for gone after 5 minutes of silence, so one lost signal does no harm.
+  static const _beat = Duration(minutes: 2);
+
   AppDeckNative? _native;
   ServerClock _clock = ServerClock();
   Future<void> Function(Map<String, Object?> package)? _send;
@@ -32,6 +35,11 @@ class AppDeckAnalytics {
   String? _screen;
   DateTime? _openedAt;
   DateTime? _leftAt;
+  Timer? _beating;
+  DateTime? _heardAt;
+
+  /// The server should hear that the app is open, even when nothing happened in it.
+  var _here = false;
 
   bool get isEnabled => _on;
 
@@ -45,6 +53,7 @@ class AppDeckAnalytics {
     _waiting = [];
     _leaving = null;
     _newProps = {};
+    _here = false;
     unawaited(_save());
   }
 
@@ -93,12 +102,19 @@ class AppDeckAnalytics {
         // The id stays the same on every try, so the server counts a package once.
         package = _leaving = {'batch': randomId(), 'events': events, 'props': _newProps};
         _newProps = {};
-        await _save();
+        // A package that ends with leaving says the opposite, so the signal follows in its own.
+        if (events.isEmpty || events.last['name'] != 'app_use') _here = false;
+        if (!_isSignal(package)) await _save();
       }
       try {
         await send(package);
       } on AppDeckException catch (e) {
         final broken = e.statusCode == 400 || e.statusCode == 413 || e.statusCode == 422;
+        if (!broken && _isSignal(package)) {
+          // Only true at this moment, so it is never sent later.
+          if (identical(_leaving, package)) _leaving = null;
+          break;
+        }
         if (!broken) {
           _fails++;
           break;
@@ -108,12 +124,24 @@ class AppDeckAnalytics {
       if (!identical(_leaving, package)) return;
       _fails = 0;
       _leaving = null;
+      _heardAt = _clock.now;
+      if (_isSignal(package)) continue;
       _props = {..._props, ...(package['props']! as Map).cast<String, String>()};
       await _save();
     }
   }
 
-  bool get _hasNews => _leaving != null || _waiting.isNotEmpty || _newProps.isNotEmpty;
+  bool get _hasNews => _leaving != null || _waiting.isNotEmpty || _newProps.isNotEmpty || _here;
+
+  /// A package without anything in it only says that the app is open.
+  static bool _isSignal(Map<String, Object?> package) =>
+      (package['events']! as List).isEmpty && (package['props']! as Map).isEmpty;
+
+  void _sayHere() {
+    if (!_on || _send == null || _openedAt == null) return;
+    _here = true;
+    unawaited(send());
+  }
 
   /// What was sent before goes out again. A package on its way arrives after the registration, so it isn't repeated.
   void _forgetSent() {
@@ -134,12 +162,24 @@ class AppDeckAnalytics {
   void _start() {
     final left = _leftAt;
     _openedAt = _clock.now;
+    _beating?.cancel();
+    _beating = Timer.periodic(_beat, (_) => _stillHere());
+    // The first start is heard through the settings request; a return would be silent.
+    if (left != null) scheduleMicrotask(_sayHere);
     if (left != null && _openedAt!.difference(left) < _newSession) return;
     _screen = left == null ? _screen : null;
     log('session_start');
   }
 
+  void _stillHere() {
+    final heard = _heardAt;
+    if (heard == null || _clock.now.difference(heard).abs() >= _beat ~/ 2) _sayHere();
+  }
+
   void _leave() {
+    _beating?.cancel();
+    _beating = null;
+    _here = false;
     final opened = _openedAt;
     if (opened == null) return;
     _leftAt = _clock.now;
@@ -227,6 +267,8 @@ extension AnalyticsInternals on AppDeckAnalytics {
 
   void left() => _leave();
 
+  void beat() => _stillHere();
+
   void clear() {
     _timer?.cancel();
     _timer = null;
@@ -242,5 +284,9 @@ extension AnalyticsInternals on AppDeckAnalytics {
     _screen = null;
     _openedAt = null;
     _leftAt = null;
+    _beating?.cancel();
+    _beating = null;
+    _heardAt = null;
+    _here = false;
   }
 }

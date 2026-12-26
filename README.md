@@ -26,7 +26,7 @@ dependencies:
   appdeck_sdk:
     git:
       url: https://github.com/fahadshabeer/appdeck_sdk.git
-      ref: v1.1.1
+      ref: v1.2.0
 ```
 
 `ref` keeps every build on the same version. To update, change it to a newer tag and run `flutter pub get`.
@@ -152,6 +152,8 @@ It uses route names: `/player/123` counts as `player`. For other names pass `nam
 - **Never put links, names, emails or file paths in events.**
 
 Sent by itself: `session_start` (a new one after 30 minutes away), `app_use` with the seconds the app was open, and `screen_view` when you use the observer.
+
+**Realtime:** while the app is open, a small empty package every 2 minutes tells the panel that someone is still there, and one more at once when they come back. Nothing is sent in the background, or when statistics are off.
 
 If a user says no to statistics: `AppDeck.init(..., analyticsEnabled: false)`, or later `AppDeck.analytics.setEnabled(false)`. The SDK doesn't remember this choice, so save it in your settings and pass it at every start.
 

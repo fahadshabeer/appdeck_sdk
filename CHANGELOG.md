@@ -1,3 +1,7 @@
+## 1.2.0
+
+- While the app is open it says so every 2 minutes, and at once when someone comes back, so the panel's Realtime page stays right for people who only watch.
+
 ## 1.1.1
 
 - A phone that has to register again sends its user properties again.
